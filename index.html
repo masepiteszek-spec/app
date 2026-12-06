@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MÁS építészek</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MÁS">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#171513">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#171513;color:#eeeae4;font:500 18px/1.45 "Cormorant Garamond",Georgia,serif;overflow:hidden}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;padding-top:env(safe-area-inset-top);box-sizing:border-box;background:#171513;display:none}
+.gate{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.box{width:min(360px,100%);text-align:center}
+.box img{width:72px;height:72px;border-radius:16px;display:block;margin:0 auto 14px}
+h1{font-size:28px;font-weight:600;margin:0 0 6px;letter-spacing:.04em}
+h1 b{color:#c8371e;font-weight:600}
+p{margin:8px 0;color:#a39c92}
+input{width:100%;box-sizing:border-box;margin-top:14px;padding:12px;border-radius:10px;border:1.5px solid #38332e;background:#211e1b;color:#eeeae4;font:600 28px/1.2 Georgia,serif;text-align:center;letter-spacing:.35em}
+button{width:100%;margin-top:12px;min-height:50px;border-radius:10px;border:2px solid #eeeae4;background:#eeeae4;color:#171513;font:700 19px "Cormorant Garamond",Georgia,serif;cursor:pointer}
+button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
+.err{background:#c8371e;color:#fff;border-radius:8px;padding:8px 12px;margin-top:12px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="gate" id="gate"><div class="box">
+  <img src="apple-touch-icon.png" alt="">
+  <h1>M Á S <b>építészek</b></h1>
+  <div id="sPin" hidden>
+    <p>Első belépés ezen az eszközön. Add meg a PIN-kódodat.</p>
+    <form id="fPin"><input id="pin" type="password" inputmode="numeric" autocomplete="one-time-code" maxlength="8" aria-label="PIN-kód" required><button>Belépés</button></form>
+  </div>
+  <div id="sOffer" hidden>
+    <p>Legközelebb Face ID-val (vagy ujjlenyomattal) nyíljon az app?</p>
+    <button id="bEnroll">Face ID bekapcsolása</button>
+    <button class="ghost" id="bSkip">Most nem</button>
+  </div>
+  <div id="sLock" hidden>
+    <p>Az app zárolva van.</p>
+    <button id="bUnlock">Feloldás Face ID-val</button>
+    <button class="ghost" id="bUsePin">Belépés PIN-nel</button>
+  </div>
+  <div id="sWait" hidden><p>Betöltés…</p></div>
+  <div class="err" id="err" hidden></div>
+</div></div>
+<iframe id="app" title="MÁS építészek" allow="clipboard-write"></iframe>
+<script>
+(function(){
+  var APP = "https://script.google.com/macros/s/AKfycbwb2Too9EpZfPit1lev7HHIqqG8CU4gRHBuMM4m_rml6TcIdQT-Hks7oDoy08SGiByD/exec";
+  var RELOCK_MS = 5 * 60 * 1000;
+  var $ = function(id){ return document.getElementById(id); };
+  var ls = { get: function(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
+             set: function(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
+             del: function(k){ try { localStorage.removeItem(k); } catch(e){} } };
+  var hiddenAt = 0, open = false;
+
+  function show(id, msg){
+    ["sPin","sOffer","sLock","sWait"].forEach(function(s){ $(s).hidden = s !== id; });
+    $("err").hidden = !msg; $("err").textContent = msg || "";
+    $("gate").style.display = "flex"; $("app").style.display = "none"; open = false;
+    if (id === "sPin") setTimeout(function(){ $("pin").focus(); }, 50);
+  }
+  function api(body){
+    return fetch(APP, { method: "POST", body: JSON.stringify(body) }).then(function(r){ return r.json(); });
+  }
+  function devName(){
+    var u = navigator.userAgent;
+    return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "Android telefon" : /Mac/.test(u) ? "Mac" : /Windows/.test(u) ? "Windows gép" : "eszköz";
+  }
+  function openApp(){
+    var t = ls.get("mas_tok"); if (!t) { show("sPin"); return; }
+    $("gate").style.display = "none"; var f = $("app"); f.style.display = "block";
+    if (!open) { f.src = APP + "?t=" + encodeURIComponent(t); open = true; }
+  }
+  function b64(buf){ var s = "", b = new Uint8Array(buf); for (var i=0;i<b.length;i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""); }
+  function unb64(s){ s = s.replace(/-/g,"+").replace(/_/g,"/"); while (s.length % 4) s += "="; var b = atob(s), a = new Uint8Array(b.length); for (var i=0;i<b.length;i++) a[i] = b.charCodeAt(i); return a; }
+  function rnd(n){ var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function canBio(){
+    return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable
+      ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function(){ return false; })
+      : Promise.resolve(false);
+  }
+  function unlock(){
+    var c = ls.get("mas_cred"); if (!c) { openApp(); return; }
+    navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, userVerification: "required", timeout: 60000,
+      allowCredentials: [{ type: "public-key", id: unb64(c), transports: ["internal","hybrid"] }] } })
+      .then(function(){ openApp(); })
+      .catch(function(){ show("sLock"); });
+  }
+
+  $("fPin").addEventListener("submit", function(e){
+    e.preventDefault(); var pin = $("pin").value.trim(); if (!pin) return;
+    show("sWait");
+    var old = ls.get("mas_tok");
+    api({ api: "pin", pin: pin, name: devName() }).then(function(r){
+      $("pin").value = "";
+      if (r.error) { show("sPin", r.error); return; }
+      if (old && old !== r.token) api({ api: "logout", token: old }).catch(function(){});
+      ls.set("mas_tok", r.token); ls.set("mas_who", r.who); open = false;
+      if (ls.get("mas_cred")) { openApp(); return; }
+      canBio().then(function(ok){ if (ok) show("sOffer"); else openApp(); });
+    }).catch(function(){ show("sPin", "Nincs kapcsolat. Próbáld újra."); });
+  });
+  $("bEnroll").addEventListener("click", function(){
+    var who = ls.get("mas_who") || "x", names = { B: "Bálint", D: "Donát", Z: "Zita" };
+    navigator.credentials.create({ publicKey: {
+      rp: { name: "MÁS építészek", id: location.hostname },
+      user: { id: rnd(16), name: "mas-" + who, displayName: names[who] || "MÁS" },
+      challenge: rnd(32), timeout: 60000, attestation: "none",
+      pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" } } })
+      .then(function(cred){ ls.set("mas_cred", b64(cred.rawId)); openApp(); })
+      .catch(function(){ show("sOffer", "Nem sikerült bekapcsolni. Próbáld újra, vagy válaszd a „Most nem”-et."); });
+  });
+  $("bSkip").addEventListener("click", openApp);
+  $("bUnlock").addEventListener("click", unlock);
+  $("bUsePin").addEventListener("click", function(){ show("sPin"); });
+
+  window.addEventListener("message", function(e){
+    if (!/^https:\/\/([a-z0-9-]+\.)*(googleusercontent|google)\.com$/.test(e.origin)) return;
+    var m = e.data && e.data.mas;
+    if (m === "logout") { var t = ls.get("mas_tok"); if (t) api({ api: "logout", token: t }).catch(function(){}); ls.del("mas_tok"); ls.del("mas_cred"); $("app").src = "about:blank"; show("sPin"); }
+    if (m === "invalid") { ls.del("mas_tok"); $("app").src = "about:blank"; show("sPin", "Lépj be újra a PIN-kódoddal."); }
+  });
+  document.addEventListener("visibilitychange", function(){
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (open && ls.get("mas_cred") && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) { $("app").src = "about:blank"; show("sLock"); unlock(); }
+  });
+
+  // Indulás
+  if (!ls.get("mas_tok")) show("sPin");
+  else if (ls.get("mas_cred")) { show("sLock"); unlock(); }
+  else openApp();
+})();
+</script>
+</body>
+</html>
