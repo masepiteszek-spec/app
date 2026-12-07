@@ -87,13 +87,26 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
       ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function(){ return false; })
       : Promise.resolve(false);
   }
+  var busy = false, autoTries = 0;
   function unlock(){
     var c = ls.get("mas_cred"); if (!c) { openApp(); return; }
+    if (busy) return; busy = true;
     navigator.credentials.get({ publicKey: { challenge: rnd(32), rpId: location.hostname, userVerification: "required", timeout: 60000,
       allowCredentials: [{ type: "public-key", id: unb64(c), transports: ["internal","hybrid"] }] } })
-      .then(function(){ openApp(); })
-      .catch(function(){ show("sLock"); });
+      .then(function(){ busy = false; autoTries = 0; openApp(); })
+      .catch(function(){ busy = false; show("sLock"); });
   }
+  // Face ID magától: többször is megpróbálja, amint az oldal fókuszt kap (iOS csak ekkor engedi koppintás nélkül).
+  function autoUnlock(){
+    if (open || $("sLock").hidden || busy || autoTries >= 3 || document.hidden) return;
+    autoTries++; unlock();
+  }
+  window.addEventListener("focus", function(){ setTimeout(autoUnlock, 150); });
+  window.addEventListener("pageshow", function(){ setTimeout(autoUnlock, 300); });
+  // Ha mégsem indul el magától: bárhova koppintasz a zárolt képernyőn, indul a Face ID.
+  $("gate").addEventListener("click", function(e){
+    if ($("sLock").hidden || e.target.closest("#bUsePin")) return; unlock();
+  });
 
   $("fPin").addEventListener("submit", function(e){
     e.preventDefault(); var pin = $("pin").value.trim(); if (!pin) return;
@@ -120,7 +133,7 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
       .catch(function(){ show("sOffer", "Nem sikerült bekapcsolni. Próbáld újra, vagy válaszd a „Most nem”-et."); });
   });
   $("bSkip").addEventListener("click", openApp);
-  $("bUnlock").addEventListener("click", unlock);
+  $("bUnlock").addEventListener("click", function(e){ e.stopPropagation(); unlock(); });
   $("bUsePin").addEventListener("click", function(){ show("sPin"); });
 
   window.addEventListener("message", function(e){
@@ -131,12 +144,12 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
   });
   document.addEventListener("visibilitychange", function(){
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (open && ls.get("mas_cred") && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) { $("app").src = "about:blank"; show("sLock"); unlock(); }
+    if (open && ls.get("mas_cred") && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) { $("app").src = "about:blank"; show("sLock"); autoTries = 0; setTimeout(autoUnlock, 400); }
   });
 
   // Indulás
   if (!ls.get("mas_tok")) show("sPin");
-  else if (ls.get("mas_cred")) { show("sLock"); unlock(); }
+  else if (ls.get("mas_cred")) { show("sLock"); setTimeout(autoUnlock, 200); }
   else openApp();
 })();
 </script>
