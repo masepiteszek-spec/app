@@ -88,6 +88,8 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
       : Promise.resolve(false);
   }
   var busy = false, autoTries = 0;
+  // Bálint iPhone-ján nincs külön app-zár (a telefon maga is Face ID-val nyílik).
+  function noLock(){ return ls.get("mas_who") === "B" && /iPhone/.test(navigator.userAgent); }
   function unlock(){
     var c = ls.get("mas_cred"); if (!c) { openApp(); return; }
     if (busy) return; busy = true;
@@ -117,7 +119,7 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
       if (r.error) { show("sPin", r.error); return; }
       if (old && old !== r.token) api({ api: "logout", token: old }).catch(function(){});
       ls.set("mas_tok", r.token); ls.set("mas_who", r.who); open = false;
-      if (ls.get("mas_cred")) { openApp(); return; }
+      if (ls.get("mas_cred") || noLock()) { openApp(); return; }
       canBio().then(function(ok){ if (ok) show("sOffer"); else openApp(); });
     }).catch(function(){ show("sPin", "Nincs kapcsolat. Próbáld újra."); });
   });
@@ -144,12 +146,12 @@ button.ghost{background:transparent;color:#eeeae4;border-color:#38332e}
   });
   document.addEventListener("visibilitychange", function(){
     if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (open && ls.get("mas_cred") && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) { $("app").src = "about:blank"; show("sLock"); autoTries = 0; setTimeout(autoUnlock, 400); }
+    if (open && ls.get("mas_cred") && !noLock() && hiddenAt && Date.now() - hiddenAt > RELOCK_MS) { $("app").src = "about:blank"; show("sLock"); autoTries = 0; setTimeout(autoUnlock, 400); }
   });
 
   // Indulás
   if (!ls.get("mas_tok")) show("sPin");
-  else if (ls.get("mas_cred")) { show("sLock"); setTimeout(autoUnlock, 200); }
+  else if (ls.get("mas_cred") && !noLock()) { show("sLock"); setTimeout(autoUnlock, 200); }
   else openApp();
 })();
 </script>
